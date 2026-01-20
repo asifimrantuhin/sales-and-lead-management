@@ -7,12 +7,15 @@ use App\Http\Requests\StoreLeadRequest;
 use App\Http\Requests\UpdateLeadRequest;
 use App\Http\Resources\LeadResource;
 use App\Services\LeadService;
+use App\Services\LeadFilterService;
 use Illuminate\Http\Request;
 
 class LeadController extends Controller
 {
-    public function __construct(private LeadService $leadService)
-    {
+    public function __construct(
+        private LeadService $leadService,
+        private LeadFilterService $filterService
+    ) {
     }
 
     public function index(Request $request)
@@ -20,31 +23,10 @@ class LeadController extends Controller
         $user = $request->user();
         $query = $this->leadService->getLeadsQuery($user);
 
-        // Filters
-        if ($request->has('stage')) {
-            $query->where('stage', $request->stage);
-        }
-
-        if ($request->has('source')) {
-            $query->where('source', $request->source);
-        }
-
-        if ($request->has('assigned_to')) {
-            $query->where('assigned_to', $request->assigned_to);
-        }
-
-        if ($request->has('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('first_name', 'like', "%{$search}%")
-                    ->orWhere('last_name', 'like', "%{$search}%")
-                    ->orWhere('company', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
-            });
-        }
+        // Apply advanced filters
+        $query = $this->filterService->applyFilters($query, $request->all(), $user);
 
         $leads = $query->with(['assignedUser', 'creator'])
-            ->orderBy('created_at', 'desc')
             ->paginate($request->get('per_page', 15));
 
         return LeadResource::collection($leads);
@@ -99,6 +81,16 @@ class LeadController extends Controller
         $stats = $this->leadService->getStats($request->user());
 
         return response()->json($stats);
+    }
+
+    public function filterOptions(Request $request)
+    {
+        $user = $request->user();
+
+        return response()->json([
+            'stages' => $this->filterService->getAvailableStages(),
+            'sources' => $this->filterService->getAvailableSources($user),
+        ]);
     }
 }
 
