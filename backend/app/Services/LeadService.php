@@ -11,12 +11,21 @@ use Illuminate\Support\Facades\DB;
 
 class LeadService
 {
-    public function create(array $data, User $user): Lead
+    private AssignmentService $assignmentService;
+
+    public function __construct()
     {
-        return DB::transaction(function () use ($data, $user) {
-            // Auto-assign based on round-robin if not specified
+        $this->assignmentService = new AssignmentService();
+    }
+
+    public function create(array $data, User $user, array $options = []): Lead
+    {
+        return DB::transaction(function () use ($data, $user, $options) {
+            // Auto-assign based on strategy if not specified
             if (!isset($data['assigned_to'])) {
-                $data['assigned_to'] = $this->getNextAssignee($user);
+                $strategy = $options['assignment_strategy'] ?? 'workload_balancing';
+                $this->assignmentService->setStrategy($strategy);
+                $data['assigned_to'] = $this->assignmentService->getNextAssignee($user);
             }
 
             $data['created_by'] = $user->id;
@@ -78,29 +87,11 @@ class LeadService
         });
     }
 
-    public function getNextAssignee(User $user): ?int
+    public function getNextAssignee(User $user, array $options = []): ?int
     {
-        // Round-robin assignment
-        $reps = User::where('role', 'sales_representative')
-            ->where('is_active', true)
-            ->orderBy('id')
-            ->get();
-
-        if ($reps->isEmpty()) {
-            return $user->isSalesManager() ? $user->id : null;
-        }
-
-        $lastAssigned = Lead::whereNotNull('assigned_to')
-            ->orderBy('id', 'desc')
-            ->value('assigned_to');
-
-        $lastIndex = $reps->search(function ($rep) use ($lastAssigned) {
-            return $rep->id === $lastAssigned;
-        });
-
-        $nextIndex = $lastIndex !== false ? ($lastIndex + 1) % $reps->count() : 0;
-
-        return $reps[$nextIndex]->id;
+        $strategy = $options['strategy'] ?? 'workload_balancing';
+        $this->assignmentService->setStrategy($strategy);
+        return $this->assignmentService->getNextAssignee($user);
     }
 
     public function getStats(User $user): array

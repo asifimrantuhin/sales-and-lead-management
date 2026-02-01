@@ -47,6 +47,11 @@ class Lead extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
     public function activities(): HasMany
     {
         return $this->hasMany(LeadActivity::class);
@@ -55,6 +60,16 @@ class Lead extends Model
     public function reminders(): HasMany
     {
         return $this->hasMany(Reminder::class);
+    }
+
+    public function score(): HasMany
+    {
+        return $this->hasMany(LeadScore::class);
+    }
+
+    public function communications(): HasMany
+    {
+        return $this->hasMany(Communication::class);
     }
 
     public function getFullNameAttribute(): string
